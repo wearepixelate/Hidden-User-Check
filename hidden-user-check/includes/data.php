@@ -14,30 +14,41 @@ defined( 'ABSPATH' ) || exit;
  *
  * Code that hides an account can hook the 'query' filter, which rewrites the
  * SQL WordPress runs, including a direct SELECT on the users table. So that
- * filter is set aside while each of these reads runs, and put back straight
- * afterwards.
+ * filter is set aside while each of these reads runs, and put back exactly as it
+ * was straight afterwards, including if the read fails.
+ *
+ * WordPress uses the same filter to tidy up its own % placeholders. It adds that
+ * callback inside prepare(), so prepare() has to run after the filter is set aside.
  *
  * @param string $sql    SQL with $wpdb->prepare() placeholders.
  * @param array  $values Values for the placeholders.
- * @return array[]|null Rows, or null if the query failed.
+ * @return array[]|null Rows (possibly none), or null if the read failed.
  */
 function pxuc_select( $sql, array $values ) {
 	global $wpdb, $wp_filter;
 
-	$query_filter = $wp_filter['query'] ?? null;
+	$had_filter   = isset( $wp_filter['query'] );
+	$query_filter = $had_filter ? $wp_filter['query'] : null;
 	unset( $wp_filter['query'] );
+
+	// Failures are reported in plain words on the page, never as raw SQL.
+	$suppressed = $wpdb->suppress_errors( true );
 
 	try {
 		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $sql is always a fixed string from this file, and is prepared here. The check has to read the live tables, not a cache.
 		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $values ), ARRAY_A );
+
+		return $wpdb->last_error || ! is_array( $rows ) ? null : $rows;
+	} catch ( Throwable $error ) {
+		return null;
 	} finally {
-		if ( null !== $query_filter ) {
+		$wpdb->suppress_errors( $suppressed );
+		unset( $wp_filter['query'] );
+		if ( $had_filter ) {
 			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Putting the original value back.
 			$wp_filter['query'] = $query_filter;
 		}
 	}
-
-	return $wpdb->last_error ? null : $rows;
 }
 
 /**
@@ -59,107 +70,206 @@ function pxuc_tables() {
 /**
  * Turns a stored value back into an array, without ever creating objects.
  *
- * @param mixed $value Raw value from the usermeta table.
- * @return array
+ * @param mixed $value Raw value from the usermeta table. Null if it was too big to read.
+ * @return array|null Null if it isn't a readable array.
  */
 function pxuc_stored_array( $value ) {
 	if ( ! is_string( $value ) || ! is_serialized( $value ) ) {
-		return array();
+		return null;
 	}
-	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- WordPress stores these values serialised. Objects are refused, and damaged data is treated as empty.
-	$array = @unserialize( $value, array( 'allowed_classes' => false ) );
+	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- WordPress stores these values serialised. Objects are refused, depth is limited, and damaged data is reported as unknown.
+	$array = @unserialize(
+		$value,
+		array(
+			'allowed_classes' => false,
+			'max_depth'       => 10,
+		)
+	);
 
-	return is_array( $array ) ? $array : array();
+	return is_array( $array ) ? $array : null;
 }
 
 /**
- * Names, as stored on an account, that give it administrator powers.
+ * Reads an account's stored roles and permissions.
  *
- * That's the permissions themselves, which can be given to one account directly,
- * and any role other than Administrator that includes one of them.
+ * @param mixed $value Raw value of the capabilities user meta.
+ * @return array<string,mixed>|null Null if it isn't in the form WordPress uses.
+ */
+function pxuc_stored_capabilities( $value ) {
+	$capabilities = pxuc_stored_array( $value );
+	if ( null === $capabilities ) {
+		return null;
+	}
+	foreach ( $capabilities as $name => $granted ) {
+		if ( ! is_string( $name ) || ! is_scalar( $granted ) ) {
+			return null;
+		}
+	}
+	return $capabilities;
+}
+
+/**
+ * Permissions that would let somebody take over the website.
  *
  * @return string[]
  */
-function pxuc_powerful_keys() {
-	$permissions = array( 'manage_options', 'create_users', 'promote_users', 'install_plugins', 'activate_plugins', 'edit_plugins', 'edit_themes', 'edit_files' );
-	$keys        = $permissions;
+function pxuc_powerful_permissions() {
+	return array( 'manage_options', 'edit_users', 'create_users', 'promote_users', 'install_plugins', 'activate_plugins', 'update_plugins', 'edit_plugins', 'edit_themes', 'edit_files' );
+}
 
-	foreach ( wp_roles()->roles as $role => $details ) {
-		$allowed = array_keys( array_filter( (array) ( $details['capabilities'] ?? array() ) ) );
-		if ( 'administrator' !== $role && array_intersect( $permissions, $allowed ) ) {
-			$keys[] = (string) $role;
-		}
+/**
+ * The permissions a role gives.
+ *
+ * @param string $role Role key.
+ * @return array<string,mixed>
+ */
+function pxuc_role_permissions( $role ) {
+	$details = wp_roles()->get_role( $role );
+
+	return $details ? (array) $details->capabilities : array();
+}
+
+/**
+ * Whether an account is an administrator, or has similar powers.
+ *
+ * Follows WP_User::get_role_caps(). An account has a role if the role's name is
+ * stored at all, even with the value false. Permissions stored on the account
+ * itself then override the ones its roles give, so those can be denied.
+ *
+ * @param array $capabilities Result of pxuc_stored_capabilities().
+ * @return string 'admin', 'powerful' or 'other'.
+ */
+function pxuc_access_level( array $capabilities ) {
+	if ( array_key_exists( 'administrator', $capabilities ) ) {
+		return 'admin';
 	}
-	return $keys;
+
+	$permissions = array();
+	foreach ( array_keys( $capabilities ) as $name ) {
+		$permissions = array_merge( $permissions, pxuc_role_permissions( $name ) );
+	}
+	$permissions = array_filter( array_merge( $permissions, $capabilities ) );
+
+	return array_intersect( pxuc_powerful_permissions(), array_keys( $permissions ) ) ? 'powerful' : 'other';
 }
 
 /**
  * Lists every account ID in the database: administrators first, then accounts
  * with administrator powers, then the rest. Newest first within each group.
  *
- * @return array{ids:int[],admins:int[],powerful:int[]}|null Null if the tables couldn't be read.
+ * Only the roles that could matter are read in full: ones that mention a powerful
+ * role or permission, and ones that aren't in the usual form. Roles left behind by
+ * deleted accounts are ignored, because nobody can log in with them.
+ *
+ * @return array{ids:int[],admins:int[],powerful:int[],unreadable:int[],repeated:int[]}|null Null if the tables couldn't be read.
  */
 function pxuc_database_accounts() {
 	global $wpdb;
 
-	$tables   = pxuc_tables();
-	$powerful = pxuc_powerful_keys();
-	$likes    = array();
-	foreach ( array_merge( array( 'administrator' ), $powerful ) as $key ) {
-		$likes[] = '%"' . $wpdb->esc_like( $key ) . '"%';
+	$tables = pxuc_tables();
+	$names  = array_merge( array( 'administrator' ), pxuc_powerful_permissions() );
+	foreach ( array_keys( wp_roles()->roles ) as $role ) {
+		if ( array_intersect_key( array_filter( pxuc_role_permissions( (string) $role ) ), array_flip( pxuc_powerful_permissions() ) ) ) {
+			$names[] = (string) $role;
+		}
+	}
+	$likes = array();
+	foreach ( array_unique( $names ) as $name ) {
+		$likes[] = '%"' . $wpdb->esc_like( $name ) . '"%';
 	}
 
-	$users = pxuc_select(
+	$users    = pxuc_select(
 		'SELECT ID FROM %i ORDER BY user_registered DESC, ID DESC',
 		array( $tables['users'] )
 	);
-	$roles = pxuc_select(
-		'SELECT user_id, meta_value FROM %i WHERE meta_key = %s AND ( ' . implode( ' OR ', array_fill( 0, count( $likes ), 'meta_value LIKE %s' ) ) . ' )',
-		array_merge( array( $tables['usermeta'], $tables['capabilities'] ), $likes )
+	$roles    = pxuc_select(
+		'SELECT user_id, IF( LENGTH( meta_value ) > %d, NULL, meta_value ) AS meta_value FROM %i WHERE meta_key = %s AND ( meta_value IS NULL OR LENGTH( meta_value ) > %d OR meta_value NOT LIKE %s OR ' . implode( ' OR ', array_fill( 0, count( $likes ), 'meta_value LIKE %s' ) ) . ' ) ORDER BY umeta_id',
+		array_merge( array( PXUC_MAX_BYTES, $tables['usermeta'], $tables['capabilities'], PXUC_MAX_BYTES, 'a:%{%}' ), $likes )
 	);
-	if ( ! $users || null === $roles ) {
+	$repeated = pxuc_select(
+		'SELECT user_id FROM %i WHERE meta_key = %s GROUP BY user_id HAVING COUNT(*) > 1',
+		array( $tables['usermeta'], $tables['capabilities'] )
+	);
+	if ( ! $users || null === $roles || null === $repeated ) {
 		return null;
 	}
 
-	$is_admin    = array();
-	$is_powerful = array();
+	// WordPress only uses the first record, which may not be one of those above.
+	$repeated = array_map( 'intval', array_column( $repeated, 'user_id' ) );
+	if ( $repeated ) {
+		$some  = array_slice( $repeated, 0, PXUC_PER_PAGE );
+		$first = pxuc_select(
+			'SELECT user_id, IF( LENGTH( meta_value ) > %d, NULL, meta_value ) AS meta_value FROM %i WHERE meta_key = %s AND user_id IN ( ' . implode( ', ', array_fill( 0, count( $some ), '%d' ) ) . ' ) ORDER BY umeta_id',
+			array_merge( array( PXUC_MAX_BYTES, $tables['usermeta'], $tables['capabilities'] ), $some )
+		);
+		if ( null === $first ) {
+			return null;
+		}
+		$roles = array_merge( $first, $roles );
+	}
+
+	$levels = array();
 	foreach ( $roles as $row ) {
-		$held = array_filter( pxuc_stored_array( $row['meta_value'] ) );
-		if ( isset( $held['administrator'] ) ) {
-			$is_admin[ (int) $row['user_id'] ] = true;
-		} elseif ( array_intersect_key( $held, array_flip( $powerful ) ) ) {
-			$is_powerful[ (int) $row['user_id'] ] = true;
+		$id = (int) $row['user_id'];
+		if ( ! isset( $levels[ $id ] ) ) {
+			$capabilities  = pxuc_stored_capabilities( $row['meta_value'] );
+			$levels[ $id ] = null === $capabilities ? 'unreadable' : pxuc_access_level( $capabilities );
 		}
 	}
 
 	$groups = array(
-		'admins'   => array(),
-		'powerful' => array(),
-		'others'   => array(),
+		'admin'      => array(),
+		'powerful'   => array(),
+		'unreadable' => array(),
+		'other'      => array(),
 	);
 	foreach ( $users as $row ) {
 		$id = (int) $row['ID'];
-		if ( isset( $is_admin[ $id ] ) ) {
-			$groups['admins'][] = $id;
-		} elseif ( isset( $is_powerful[ $id ] ) ) {
-			$groups['powerful'][] = $id;
-		} else {
-			$groups['others'][] = $id;
-		}
+
+		$groups[ $levels[ $id ] ?? 'other' ][] = $id;
 	}
+	$ids = array_merge( $groups['admin'], $groups['powerful'], $groups['unreadable'], $groups['other'] );
 
 	return array(
-		'ids'      => array_merge( $groups['admins'], $groups['powerful'], $groups['others'] ),
-		'admins'   => $groups['admins'],
-		'powerful' => $groups['powerful'],
+		'ids'        => $ids,
+		'admins'     => $groups['admin'],
+		'powerful'   => $groups['powerful'],
+		'unreadable' => $groups['unreadable'],
+		'repeated'   => $repeated ? array_values( array_intersect( $repeated, $ids ) ) : array(),
 	);
+}
+
+/**
+ * Reads which of these accounts are in the database at this moment.
+ *
+ * @param int[] $ids Account IDs.
+ * @return string[]|null Usernames, keyed by account ID. Null if the table couldn't be read.
+ */
+function pxuc_database_names( array $ids ) {
+	$names = array();
+	foreach ( array_chunk( $ids, 1000 ) as $some ) {
+		$rows = pxuc_select(
+			'SELECT ID, user_login FROM %i WHERE ID IN ( ' . implode( ', ', array_fill( 0, count( $some ), '%d' ) ) . ' )',
+			array_merge( array( pxuc_tables()['users'] ), $some )
+		);
+		if ( null === $rows ) {
+			return null;
+		}
+		foreach ( $rows as $row ) {
+			$names[ (int) $row['ID'] ] = (string) $row['user_login'];
+		}
+	}
+	return $names;
 }
 
 /**
  * Reads the details of some accounts from the database.
  *
+ * Roles, sessions and application passwords are null if what's stored can't be
+ * relied on: it's damaged, too big, or there's more than one record.
+ *
  * @param int[] $ids Account IDs, in the order wanted.
- * @return array[]|null One array per account, or null if the tables couldn't be read.
+ * @return array[]|null One array per account found, or null if the tables couldn't be read.
  */
 function pxuc_database_details( array $ids ) {
 	if ( ! $ids ) {
@@ -174,8 +284,8 @@ function pxuc_database_details( array $ids ) {
 		array_merge( array( $tables['users'] ), $ids )
 	);
 	$meta  = pxuc_select(
-		"SELECT user_id, meta_key, meta_value FROM %i WHERE meta_key IN ( %s, 'session_tokens', '_application_passwords' ) AND user_id IN ( $marks )",
-		array_merge( array( $tables['usermeta'], $tables['capabilities'] ), $ids )
+		"SELECT user_id, meta_key, IF( LENGTH( meta_value ) > %d, NULL, meta_value ) AS meta_value FROM %i WHERE meta_key IN ( %s, 'session_tokens', '_application_passwords' ) AND user_id IN ( $marks )",
+		array_merge( array( PXUC_MAX_BYTES, $tables['usermeta'], $tables['capabilities'] ), $ids )
 	);
 	$posts = pxuc_select(
 		"SELECT post_author, COUNT(*) AS total FROM %i WHERE post_type = 'post' AND post_status IN ( 'publish', 'private' ) AND post_author IN ( $marks ) GROUP BY post_author",
@@ -185,83 +295,105 @@ function pxuc_database_details( array $ids ) {
 		return null;
 	}
 
+	$stored = array();
+	foreach ( $meta as $row ) {
+		$stored[ (int) $row['user_id'] ][ $row['meta_key'] ][] = $row['meta_value'];
+	}
+	$totals   = array_column( $posts, 'total', 'post_author' );
 	$accounts = array_fill_keys( $ids, null );
 	foreach ( $users as $row ) {
-		$accounts[ (int) $row['ID'] ] = array(
-			'id'            => (int) $row['ID'],
+		$id = (int) $row['ID'];
+
+		$accounts[ $id ] = array(
+			'id'            => $id,
 			'username'      => (string) $row['user_login'],
 			'display_name'  => (string) $row['display_name'],
 			'email'         => (string) $row['user_email'],
 			'registered'    => (string) $row['user_registered'],
-			'roles'         => array(),
-			'logged_in'     => false,
-			'app_passwords' => 0,
-			'posts'         => 0,
+			'roles'         => pxuc_only_value( $stored[ $id ][ $tables['capabilities'] ] ?? array(), 'pxuc_stored_capabilities' ),
+			'logged_in'     => pxuc_has_live_session( pxuc_only_value( $stored[ $id ]['session_tokens'] ?? array(), 'pxuc_stored_array' ) ),
+			'app_passwords' => pxuc_count_app_passwords( pxuc_only_value( $stored[ $id ]['_application_passwords'] ?? array(), 'pxuc_stored_array' ) ),
+			'posts'         => (int) ( $totals[ $id ] ?? 0 ),
 		);
 	}
-	$accounts = array_filter( $accounts );
 
-	foreach ( $meta as $row ) {
-		$id = (int) $row['user_id'];
-		if ( ! isset( $accounts[ $id ] ) ) {
-			continue;
-		}
-		$value = pxuc_stored_array( $row['meta_value'] );
+	return array_values( array_filter( $accounts ) );
+}
 
-		if ( 'session_tokens' === $row['meta_key'] ) {
-			$accounts[ $id ]['logged_in'] = $accounts[ $id ]['logged_in'] || pxuc_has_live_session( $value );
-		} elseif ( '_application_passwords' === $row['meta_key'] ) {
-			$accounts[ $id ]['app_passwords'] += count( $value );
-		} else {
-			$accounts[ $id ]['roles'] = array_merge( $accounts[ $id ]['roles'], array_map( 'strval', array_keys( array_filter( $value ) ) ) );
-		}
+/**
+ * Decodes a value that should only be stored once.
+ *
+ * @param array    $values Raw values found.
+ * @param callable $decode Function that decodes one.
+ * @return array|null Empty if nothing is stored, null if it can't be relied on.
+ */
+function pxuc_only_value( array $values, $decode ) {
+	if ( ! $values ) {
+		return array();
 	}
-
-	foreach ( $posts as $row ) {
-		if ( isset( $accounts[ (int) $row['post_author'] ] ) ) {
-			$accounts[ (int) $row['post_author'] ]['posts'] = (int) $row['total'];
-		}
-	}
-
-	return array_values( $accounts );
+	return 1 === count( $values ) ? $decode( $values[0] ) : null;
 }
 
 /**
  * Whether any stored login session hasn't expired yet.
  *
- * @param array $sessions Value of the session_tokens user meta.
- * @return bool
+ * @param array|null $sessions Value of the session_tokens user meta.
+ * @return bool|null Null if that can't be told.
  */
-function pxuc_has_live_session( array $sessions ) {
-	foreach ( $sessions as $session ) {
-		$expires = is_array( $session ) ? ( $session['expiration'] ?? 0 ) : $session;
-		if ( is_numeric( $expires ) && $expires > time() ) {
-			return true;
-		}
+function pxuc_has_live_session( $sessions ) {
+	if ( null === $sessions ) {
+		return null;
 	}
-	return false;
+	$live = false;
+	foreach ( $sessions as $session ) {
+		$expires = is_array( $session ) ? ( $session['expiration'] ?? null ) : $session;
+		if ( ! is_numeric( $expires ) ) {
+			return null;
+		}
+		$live = $live || $expires > time();
+	}
+	return $live;
+}
+
+/**
+ * Counts application passwords. Only how many, never what they are.
+ *
+ * @param array|null $passwords Value of the _application_passwords user meta.
+ * @return int|null Null if that can't be told.
+ */
+function pxuc_count_app_passwords( $passwords ) {
+	if ( null === $passwords || array_filter( $passwords, 'is_array' ) !== $passwords ) {
+		return null;
+	}
+	return count( $passwords );
 }
 
 /**
  * Lists the accounts WordPress gives the Users screen, with every filter active.
  *
- * This is the first half of the check. The second half, in assets/admin.js, opens
- * the real screen, because code can also hide an account only there.
+ * This is the first half of the check, and only an approximation: it uses the
+ * same arguments and filter as WP_Users_List_Table::prepare_items(), but asks for
+ * every ID at once rather than one screenful of full accounts, and doesn't run the
+ * rest of the screen. The second half, in assets/admin.js, opens the real screen.
  *
  * Hiding code often only runs on the Users screen itself. This page shares its
  * address (users.php), and while the list is being read WordPress is told the
  * current screen is the Users screen too. That's put back straight afterwards.
  *
- * @return array{ids:int[],admin_count:int} Account IDs, and WordPress's own count of administrators.
+ * WordPress's user query cache is left on, because the Users screen uses it too.
+ *
+ * @return array{ids:int[]|null,admin_count:int|null} Either is null if WordPress didn't give a usable answer.
  */
 function pxuc_users_screen_accounts() {
-	$previous_screen = $GLOBALS['current_screen'] ?? null;
+	$had_screen      = array_key_exists( 'current_screen', $GLOBALS );
+	$previous_screen = $had_screen ? $GLOBALS['current_screen'] : null;
+	$ids             = null;
+	$admin_count     = null;
 
 	try {
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Temporary, and restored below: see the note above this function.
 		$GLOBALS['current_screen'] = WP_Screen::get( 'users' );
 
-		// The same arguments, and the same filter, as WP_Users_List_Table::prepare_items().
 		$args = array(
 			'number' => -1,
 			'offset' => 0,
@@ -278,47 +410,146 @@ function pxuc_users_screen_accounts() {
 		$args['offset'] = 0;
 		unset( $args['paged'] );
 
-		$ids    = array_map( 'intval', get_users( $args ) );
+		$ids    = pxuc_valid_ids( get_users( $args ) );
 		$counts = count_users();
+		if ( isset( $counts['total_users'], $counts['avail_roles'] ) && is_array( $counts['avail_roles'] ) ) {
+			// WordPress leaves a role out if nobody has it.
+			$count       = $counts['avail_roles']['administrator'] ?? 0;
+			$admin_count = is_numeric( $count ) ? (int) $count : null;
+		}
+	} catch ( Throwable $error ) {
+		// Another plugin's code failed. Whatever is still null is reported as unknown.
+		unset( $error );
 	} finally {
-		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Putting the original values back.
-		$GLOBALS['current_screen'] = $previous_screen;
+		if ( $had_screen ) {
+			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Putting the original value back.
+			$GLOBALS['current_screen'] = $previous_screen;
+		} else {
+			unset( $GLOBALS['current_screen'] );
+		}
 	}
 
 	return array(
 		'ids'         => $ids,
-		'admin_count' => (int) ( $counts['avail_roles']['administrator'] ?? 0 ),
+		'admin_count' => $admin_count,
 	);
 }
 
 /**
- * Lists what's in the must-use plugins folder. Names, sizes and dates only.
+ * Checks that a list from WordPress really is a list of account IDs.
  *
- * @return array[]|null Files and folders, or null if the folder exists but can't be read.
+ * @param mixed $ids What get_users() returned. Other plugins can change it.
+ * @return int[]|null Null if anything in it isn't an ID.
  */
-function pxuc_must_use_files() {
-	if ( ! is_dir( WPMU_PLUGIN_DIR ) ) {
-		return array();
-	}
-	if ( ! is_readable( WPMU_PLUGIN_DIR ) ) {
+function pxuc_valid_ids( $ids ) {
+	if ( ! is_array( $ids ) ) {
 		return null;
+	}
+	$valid = array();
+	foreach ( $ids as $id ) {
+		if ( ! ( is_int( $id ) || ( is_string( $id ) && ctype_digit( $id ) ) ) || (int) $id < 1 ) {
+			return null;
+		}
+		$valid[ (int) $id ] = true;
+	}
+	return array_keys( $valid );
+}
+
+/**
+ * Compares the two lists.
+ *
+ * @param array $database Result of pxuc_database_accounts().
+ * @param array $screen   Result of pxuc_users_screen_accounts().
+ * @return array{missing:int[],differs:bool,problems:string[]} Hidden accounts, whether WordPress's
+ *               administrator count is different, and reasons the check isn't complete.
+ */
+function pxuc_compare( array $database, array $screen ) {
+	$missing  = array();
+	$problems = array();
+
+	if ( null === $screen['ids'] ) {
+		$problems[] = 'no_list';
+	} else {
+		// Accounts can be added or deleted between the two reads, so look again.
+		$missing = array_values( array_diff( $database['ids'], $screen['ids'] ) );
+		$extra   = array_values( array_diff( $screen['ids'], $database['ids'] ) );
+		$now     = pxuc_database_names( array_merge( $missing, $extra ) );
+		if ( null === $now ) {
+			$problems[] = 'read_failed';
+		} else {
+			$missing = array_values( array_filter( $missing, fn( $id ) => isset( $now[ $id ] ) ) );
+			if ( array_diff( $extra, array_keys( $now ) ) ) {
+				$problems[] = 'unknown_ids';
+			}
+		}
+	}
+
+	if ( null === $screen['admin_count'] ) {
+		$problems[] = 'no_count';
+	}
+	if ( $database['unreadable'] ) {
+		$problems[] = 'unreadable';
+	}
+	if ( $database['repeated'] ) {
+		$problems[] = 'repeated';
+	}
+
+	return array(
+		'missing'  => $missing,
+		'differs'  => null !== $screen['admin_count'] && count( $database['admins'] ) !== $screen['admin_count'],
+		'problems' => $problems,
+	);
+}
+
+/**
+ * Lists the files WordPress loads by itself: must-use plugins, and "drop-ins",
+ * which replace parts of WordPress. Names, sizes and dates only, never contents.
+ *
+ * @return array[]|null Files and folders, or null if the must-use folder exists but can't be read.
+ */
+function pxuc_automatic_files() {
+	$paths = array();
+	// is_link() too, so a broken link still shows up.
+	foreach ( array( 'advanced-cache.php', 'db.php', 'db-error.php', 'fatal-error-handler.php', 'install.php', 'maintenance.php', 'object-cache.php', 'php-error.php' ) as $name ) {
+		$path = WP_CONTENT_DIR . '/' . $name;
+		if ( file_exists( $path ) || is_link( $path ) ) {
+			$paths[] = array( $path, 'drop-in' );
+		}
+	}
+
+	if ( is_dir( WPMU_PLUGIN_DIR ) ) {
+		try {
+			foreach ( new DirectoryIterator( WPMU_PLUGIN_DIR ) as $item ) {
+				if ( ! $item->isDot() ) {
+					$paths[] = array( $item->getPathname(), 'must-use' );
+				}
+			}
+		} catch ( Exception $error ) {
+			return null;
+		}
 	}
 
 	$files = array();
-	foreach ( (array) scandir( WPMU_PLUGIN_DIR ) as $name ) {
-		if ( ! is_string( $name ) || '.' === $name || '..' === $name ) {
-			continue;
+	foreach ( $paths as list( $path, $type ) ) {
+		$file   = new SplFileInfo( $path );
+		$folder = $file->isDir();
+		try {
+			$size     = $folder ? null : $file->getSize();
+			$modified = $file->getMTime();
+		} catch ( RuntimeException $error ) {
+			// A broken link, or the file went or can't be read.
+			$size     = null;
+			$modified = null;
 		}
-		$path   = WPMU_PLUGIN_DIR . '/' . $name;
-		$folder = is_dir( $path );
-		// A broken link has no size or date.
-		$exists  = file_exists( $path );
 		$files[] = array(
-			'name'     => $name,
+			'name'     => $file->getFilename(),
+			'type'     => $type,
 			'folder'   => $folder,
-			'size'     => $exists && ! $folder ? (int) filesize( $path ) : null,
-			'modified' => $exists ? (int) filemtime( $path ) : null,
+			'size'     => $size,
+			'modified' => $modified,
 		);
 	}
+	usort( $files, fn( $a, $b ) => array( $a['type'], $a['name'] ) <=> array( $b['type'], $b['name'] ) );
+
 	return $files;
 }

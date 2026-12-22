@@ -21,6 +21,9 @@ const PXUC_VERSION = '1.0.0';
 const PXUC_PER_PAGE  = 100;
 const PXUC_MAX_NAMES = 20;
 
+// Stored roles, sessions and so on bigger than this are reported as unknown.
+const PXUC_MAX_BYTES = 1048576;
+
 if ( is_admin() ) {
 	require_once __DIR__ . '/includes/data.php';
 	require_once __DIR__ . '/includes/page.php';

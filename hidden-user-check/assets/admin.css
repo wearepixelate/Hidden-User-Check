@@ -35,7 +35,8 @@
 	display: none;
 }
 
-.pxuc-summary .pxuc-status {
+.pxuc-summary .pxuc-status,
+.pxuc-summary .pxuc-time {
 	color: #50575e;
 	font-size: 13px;
 }
@@ -44,6 +45,13 @@
 	border-left-color: #787c82;
 }
 
+.pxuc-summary-incomplete {
+	border-style: dashed;
+	border-left-style: solid;
+	border-left-color: #787c82;
+}
+
+.pxuc-summary-differs,
 .pxuc-summary-warn {
 	border-left-color: #dba617;
 }

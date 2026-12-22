@@ -18,8 +18,8 @@
 	const headline = box.querySelector( '.pxuc-headline' );
 	const detail = box.querySelector( '.pxuc-detail' );
 	const names = box.querySelector( '.pxuc-names' );
+	const notes = box.querySelector( '.pxuc-notes' );
 	const status = box.querySelector( '.pxuc-status' );
-	const firstHeadline = headline.textContent;
 
 	/**
 	 * Loads one page in the frame.
@@ -71,14 +71,27 @@
 	}
 
 	/**
+	 * Reads the number the screen shows next to "Administrator".
+	 *
+	 * @param {Document} page The Users screen.
+	 * @return {number|null} Null if it isn't shown, as on very big websites.
+	 */
+	function shownCount( page ) {
+		const count = page.querySelector( '.subsubsub .administrator .count' );
+		const digits = count ? count.textContent.replace( /[^0-9]/g, '' ) : '';
+		return digits ? Number( digits ) : null;
+	}
+
+	/**
 	 * Reads every page of one view of the Users screen.
 	 *
 	 * @param {HTMLIFrameElement} frame The hidden frame.
 	 * @param {string}            role  Role to show, or empty for everyone.
-	 * @return {Promise<Set<number>>} IDs of the accounts that can be seen.
+	 * @return {Promise<{seen: Set<number>, count: number|null}>} IDs that can be seen, and the administrator count shown.
 	 */
 	async function readView( frame, role ) {
 		const seen = new Set();
+		let count = null;
 		for ( let number = 1; number <= MAX_PAGES; number++ ) {
 			const url = new URL( data.usersUrl, window.location.href );
 			if ( role ) {
@@ -88,13 +101,14 @@
 				url.searchParams.set( 'paged', number );
 			}
 			const page = await load( frame, url.href );
+			count = count ?? shownCount( page );
 			page.querySelectorAll( '#the-list > tr[id^="user-"]' ).forEach( ( row ) => {
 				if ( isVisible( row ) ) {
 					seen.add( Number( row.id.slice( 5 ) ) );
 				}
 			} );
 			if ( ! page.querySelector( '.tablenav-pages a.next-page' ) ) {
-				return seen;
+				return { seen, count };
 			}
 		}
 		throw new Error( 'too many pages' );
@@ -103,10 +117,12 @@
 	/**
 	 * Shows the accounts that are hidden.
 	 *
-	 * @param {number[]} hidden IDs from this check and the server's.
+	 * @param {Set<number>} hidden IDs from this check and the server's.
 	 */
 	function showHidden( hidden ) {
-		const admins = data.admins.filter( ( id ) => ! hidden.includes( id ) ).length;
+		const admins = data.admins.filter( ( id ) => ! hidden.has( id ) ).length;
+		const known = new Set( data.missing );
+		const found = [ ...hidden ].filter( ( id ) => ! known.has( id ) );
 
 		box.className = 'pxuc-summary pxuc-summary-bad';
 		headline.textContent = sprintf(
@@ -117,17 +133,17 @@
 		);
 		detail.textContent = sprintf(
 			/* translators: %s: number of accounts. */
-			_n( '%s account is in the database but not on your Users screen:', '%s accounts are in the database but not on your Users screen:', hidden.length, 'hidden-user-check' ),
-			hidden.length
+			_n( '%s account is in the database but not on your Users screen:', '%s accounts are in the database but not on your Users screen:', hidden.size, 'hidden-user-check' ),
+			hidden.size
 		);
 
-		hidden.forEach( ( id ) => {
-			if ( ! data.missing.includes( id ) ) {
-				const item = document.createElement( 'li' );
-				/* translators: 1: username, 2: account ID number. */
-				item.textContent = sprintf( __( '%1$s (ID %2$s)', 'hidden-user-check' ), data.names[ id ], id );
-				names.append( item );
-			}
+		// The server has already listed and marked the ones it found.
+		found.forEach( ( id ) => {
+			const item = document.createElement( 'li' );
+			/* translators: 1: username, 2: account ID number. */
+			item.textContent = sprintf( __( '%1$s (ID %2$s)', 'hidden-user-check' ), data.names[ id ], id );
+			names.append( item );
+
 			const row = document.getElementById( 'pxuc-account-' + id );
 			if ( row ) {
 				row.className = 'pxuc-missing';
@@ -137,12 +153,8 @@
 
 		// This link only covers what the server found, so it would be incomplete.
 		const link = document.querySelector( '.pxuc-view-missing' );
-		if ( link && hidden.length !== data.missing.length ) {
+		if ( link && found.length ) {
 			link.remove();
-		}
-		const alert = document.querySelector( '.pxuc-if-hidden' );
-		if ( alert ) {
-			alert.hidden = false;
 		}
 	}
 
@@ -159,14 +171,27 @@
 		status.textContent = __( 'Opening your Users screen in the background to see which accounts it really shows. This can take a few seconds.', 'hidden-user-check' );
 
 		const hidden = new Set( data.missing );
+		let differs = data.differs;
 		let finished = true;
 		try {
-			const inAdmins = await readView( frame, 'administrator' );
-			data.admins.forEach( ( id ) => inAdmins.has( id ) || hidden.add( id ) );
+			const admins = await readView( frame, 'administrator' );
+			data.admins.forEach( ( id ) => admins.seen.has( id ) || hidden.add( id ) );
+
+			if ( null !== admins.count && admins.count !== data.admins.length ) {
+				differs = true;
+				const note = document.createElement( 'p' );
+				note.textContent = sprintf(
+					/* translators: 1: number shown on the Users screen, 2: number of administrators in the database. */
+					__( 'The number next to “Administrator” on your Users screen is %1$s, but the database has %2$s.', 'hidden-user-check' ),
+					admins.count,
+					data.admins.length
+				);
+				notes.prepend( note );
+			}
 
 			if ( data.checkAll ) {
-				const inAll = await readView( frame, '' );
-				Object.keys( data.names ).map( Number ).forEach( ( id ) => inAll.has( id ) || hidden.add( id ) );
+				const all = await readView( frame, '' );
+				Object.keys( data.names ).map( Number ).forEach( ( id ) => all.seen.has( id ) || hidden.add( id ) );
 			}
 		} catch ( error ) {
 			finished = false;
@@ -174,12 +199,18 @@
 		frame.remove();
 
 		if ( hidden.size ) {
-			showHidden( [ ...hidden ] );
-		} else if ( finished && ! box.classList.contains( 'pxuc-summary-bad' ) ) {
-			headline.textContent = __( 'No hidden accounts found. Do you recognise all of these administrators?', 'hidden-user-check' );
+			showHidden( hidden );
+		} else if ( differs ) {
+			box.className = 'pxuc-summary pxuc-summary-differs';
+			headline.textContent = __( 'The number of administrators doesn’t match.', 'hidden-user-check' );
+		} else if ( data.incomplete || ! finished ) {
+			box.className = 'pxuc-summary pxuc-summary-incomplete';
+			headline.textContent = __( 'No hidden accounts found so far, but the check isn’t complete.', 'hidden-user-check' );
 		} else {
-			headline.textContent = firstHeadline;
+			box.className = 'pxuc-summary pxuc-summary-' + ( data.powerful ? 'warn' : 'clear' );
+			headline.textContent = __( 'No hidden accounts found. Do you recognise all of these administrators?', 'hidden-user-check' );
 		}
+		document.querySelector( '.pxuc-if-hidden' ).hidden = ! hidden.size && ! differs;
 
 		if ( ! finished ) {
 			status.textContent = __( 'Your Users screen couldn’t be fully checked in the background, so this result is less certain. Open the Users screen yourself and make sure every administrator listed here is on it.', 'hidden-user-check' );

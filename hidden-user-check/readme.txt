@@ -20,13 +20,14 @@ Go to **Users > Hidden User Check** to see:
 
 * how many administrators the Users screen shows, and how many are in the database
 * every account, with its username, display name, email, role and the date it was registered
-* whether each account is logged in now, how many application passwords it has and how many posts it has written
+* whether each account has an active session, how many application passwords it has and how many posts it has published
 * any account that has administrator powers without being an Administrator
-* the files in your must-use plugins folder, where code that hides accounts often lives
+* whether WordPress's own count of administrators matches the database
+* the must-use plugins and drop-ins WordPress loads by itself, where code that hides accounts often lives
 
 = It only looks =
 
-There are no edit, delete or "fix" buttons. The plugin has no settings, saves nothing, sends nothing anywhere and leaves nothing behind when you delete it. Only people who can manage your website's settings (normally administrators) can see the page.
+There are no edit, delete or "fix" buttons. The plugin has no settings, saves nothing, sends nothing anywhere and leaves nothing behind when you delete it. Only people who can both manage your website's settings and see its users (normally administrators) can open the page. It never shows passwords, application passwords, login tokens or IP addresses.
 
 = A clean result isn't proof =
 
@@ -46,7 +47,7 @@ You can delete the plugin once you've finished with it.
 
 = It found an account that isn't on my Users screen. What should I do? =
 
-Treat your website as still hacked until someone has looked into it, and show the page to your web developer or host. Don't just delete the account. Note its details first, then find the code that hid it, or it may come back.
+Treat it as a possible break-in until someone has looked into it, and show the page to your web developer or host. Don't just delete the account. Note its details first, then find the code that hid it, or it may come back.
 
 A few genuine plugins hide accounts on purpose, such as a support login, so ask before assuming the worst.
 
@@ -60,7 +61,17 @@ It's also worth reading the list of administrators yourself. An attacker's accou
 
 The account isn't an Administrator, but it can do some of the same important things, such as adding users or installing plugins. Some websites set this up on purpose. If you don't know why an account has these powers, ask your developer.
 
-= It says the check couldn't be finished. Why? =
+= It says the number of administrators doesn't match. What does that mean? =
+
+No account was found to be hidden, but WordPress's count of administrators, or the number shown on your Users screen, is different from the database. Harmful code sometimes changes that number to cover its tracks. A genuine plugin that saves an old count can cause it too. Ask your developer to find out which.
+
+= It says the check isn't complete. Why? =
+
+The page tells you the reason. For example, part of the database couldn't be read, or an account's stored role is damaged. It isn't a sign of a hack in itself, but it does mean the plugin can't give you a clear answer.
+
+The most common reason is the one below.
+
+= It says my Users screen couldn't be fully checked. Why? =
 
 The plugin opens your Users screen in a hidden frame in your own browser. Some hosts and security plugins block that, and it also needs JavaScript. You can still use the result, but open the Users screen yourself and make sure every administrator listed is on it.
 
@@ -76,22 +87,26 @@ No. The plugin never changes anything. That's deliberate, because deleting an ac
 
 No. Everything stays on your website. The plugin makes no outside requests. The page has one ordinary link, to a guide on Sucuri's website, which only opens if you click it.
 
-= I have a must-use plugin I don't recognise. Is that bad? =
+= I have a must-use plugin or drop-in I don't recognise. Is that bad? =
 
 Not on its own. Many hosts and genuine plugins put files there. Ask your developer or host about any you don't recognise. The plugin shows names, sizes and dates, never what's inside the files.
+
+= How does it read the database? =
+
+It reads the user tables directly, over WordPress's own connection, instead of asking WordPress for a list. That's deliberate. WordPress's list is one of the things being checked, so using it for both sides would hide the problem. It only ever reads.
 
 = Does it work on multisite? =
 
 Not yet. Version 1 is for single websites. On a multisite network it shows a notice and doesn't run the check.
 
-= What does "Logged in now?" mean? =
+= What does "Active session?" mean? =
 
 The account has a login session that hasn't run out yet. It doesn't mean somebody is using the website at this moment.
 
 == Screenshots ==
 
 1. An administrator account that's in the database but hidden from the Users screen.
-2. The list of must-use plugins, where code that hides accounts often lives.
+2. The files WordPress loads by itself, where code that hides accounts often lives.
 3. The result when no hidden accounts are found.
 
 == Changelog ==
