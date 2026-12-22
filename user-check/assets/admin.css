@@ -1,0 +1,102 @@
+.pxuc-intro,
+.pxuc-advice p {
+	max-width: 75ch;
+	font-size: 14px;
+}
+
+.pxuc-summary {
+	margin: 20px 0;
+	padding: 14px 20px;
+	border: 1px solid #c3c4c7;
+	border-left-width: 6px;
+	background: #fff;
+}
+
+.pxuc-summary p {
+	margin: 4px 0;
+	font-size: 14px;
+}
+
+.pxuc-summary .pxuc-headline {
+	font-size: 20px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.pxuc-summary-ok {
+	border-left-color: #008a20;
+}
+
+.pxuc-summary-bad {
+	border-color: #b32d2e;
+	background: #fcf0f1;
+}
+
+.pxuc-summary-bad .pxuc-headline {
+	color: #b32d2e;
+}
+
+.pxuc-advice {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+	gap: 16px 40px;
+	margin: 20px 0;
+}
+
+.pxuc-advice h2 {
+	margin: 0 0 4px;
+	font-size: 15px;
+}
+
+.pxuc-advice p {
+	margin: 0 0 8px;
+}
+
+.pxuc > h2 {
+	margin-top: 32px;
+}
+
+.pxuc-scroll {
+	clear: both;
+	overflow-x: auto;
+}
+
+.pxuc-table th,
+.pxuc-table td {
+	vertical-align: top;
+}
+
+.pxuc-table tbody th {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+	min-width: 110px;
+}
+
+.pxuc-table tbody tr + tr > * {
+	border-top: 1px solid #f0f0f1;
+}
+
+.pxuc-you {
+	font-weight: 400;
+}
+
+.pxuc-table .pxuc-missing > * {
+	background: #fcf0f1;
+}
+
+.pxuc-missing > :first-child {
+	box-shadow: inset 4px 0 0 #b32d2e;
+}
+
+.pxuc-missing .pxuc-on-screen {
+	color: #b32d2e;
+	font-weight: 700;
+}
+
+.pxuc-files {
+	max-width: 800px;
+}
+
+.pxuc-pages .page-numbers {
+	padding: 4px 8px;
+}
