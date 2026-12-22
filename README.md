@@ -1,4 +1,4 @@
-# User Check
+# Hidden User Check
 
 A free, read-only WordPress plugin by We are Pixelate. It compares the accounts in a website's database with the ones the Users screen shows, so a hidden administrator stands out. In WordPress, go to **Users → User Check**.
 
