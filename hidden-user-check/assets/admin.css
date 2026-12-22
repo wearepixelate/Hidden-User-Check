@@ -23,8 +23,39 @@
 	line-height: 1.4;
 }
 
-.pxuc-summary-ok {
-	border-left-color: #008a20;
+.pxuc-summary .pxuc-names {
+	margin: 4px 0 8px 20px;
+	font-size: 14px;
+	font-weight: 600;
+	list-style: disc;
+}
+
+.pxuc-summary p:empty,
+.pxuc-summary .pxuc-names:empty {
+	display: none;
+}
+
+.pxuc-summary .pxuc-status {
+	color: #50575e;
+	font-size: 13px;
+}
+
+.pxuc-summary-clear {
+	border-left-color: #787c82;
+}
+
+.pxuc-summary-warn {
+	border-left-color: #dba617;
+}
+
+/* Has to be laid out, or the script can't tell which rows are visible. */
+.pxuc-frame {
+	position: fixed;
+	top: 0;
+	left: -10000px;
+	width: 1280px;
+	height: 900px;
+	border: 0;
 }
 
 .pxuc-summary-bad {
@@ -99,4 +130,13 @@
 
 .pxuc-pages .page-numbers {
 	padding: 4px 8px;
+}
+
+.pxuc-powerful > :first-child {
+	box-shadow: inset 4px 0 0 #dba617;
+}
+
+.pxuc-powers {
+	display: block;
+	color: #8a5a00;
 }

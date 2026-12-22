@@ -1,4 +1,4 @@
-=== User Check ===
+=== Hidden User Check ===
 Contributors: wearepixelate
 Tags: security, users, administrators, hacked, malware
 Requires at least: 6.2
@@ -14,13 +14,14 @@ Spot hidden administrator accounts. Compares the accounts in your database with 
 
 When a WordPress website is hacked, the attacker often leaves an administrator account behind so they can get back in later. Harmful code can hide that account from your Users screen. It still exists and still works. You just can't see it.
 
-User Check reads the list of accounts straight from your website's database and compares it with the list your Users screen shows. Any account that's in the database but not on the Users screen is marked "No" and highlighted.
+Hidden User Check reads the list of accounts straight from your website's database and compares it with the list your Users screen shows. It also opens your real Users screen in the background, to see which accounts are actually visible there. Any account that's in the database but not on the Users screen is marked "No" and highlighted.
 
-Go to **Users > User Check** to see:
+Go to **Users > Hidden User Check** to see:
 
 * how many administrators the Users screen shows, and how many are in the database
 * every account, with its username, display name, email, role and the date it was registered
 * whether each account is logged in now, how many application passwords it has and how many posts it has written
+* any account that has administrator powers without being an Administrator
 * the files in your must-use plugins folder, where code that hides accounts often lives
 
 = It only looks =
@@ -35,9 +36,9 @@ Made by the small team at We are Pixelate, a web design and development agency i
 
 == Installation ==
 
-1. In WordPress, go to **Plugins > Add New Plugin** and search for "User Check".
+1. In WordPress, go to **Plugins > Add New Plugin** and search for "Hidden User Check".
 2. Choose **Install Now**, then **Activate**.
-3. Go to **Users > User Check**.
+3. Go to **Users > Hidden User Check**.
 
 You can delete the plugin once you've finished with it.
 
@@ -49,11 +50,23 @@ Treat your website as still hacked until someone has looked into it, and show th
 
 A few genuine plugins hide accounts on purpose, such as a support login, so ask before assuming the worst.
 
-= Everything matches. Is my website safe? =
+= It found no hidden accounts. Is my website safe? =
 
 Not necessarily. This is one check, not a malware scan. Harmful code running on the same website could change what the page shows, so a clean result isn't proof. After a hack, ask your host to check the database directly too.
 
 It's also worth reading the list of administrators yourself. An attacker's account doesn't have to be hidden. It might just have a name that looks like it belongs.
+
+= What does "Has administrator powers" mean? =
+
+The account isn't an Administrator, but it can do some of the same important things, such as adding users or installing plugins. Some websites set this up on purpose. If you don't know why an account has these powers, ask your developer.
+
+= It says the check couldn't be finished. Why? =
+
+The plugin opens your Users screen in a hidden frame in your own browser. Some hosts and security plugins block that, and it also needs JavaScript. You can still use the result, but open the Users screen yourself and make sure every administrator listed is on it.
+
+= Does it check every account? =
+
+On a website with up to 100 accounts, yes. On bigger websites, every administrator is checked against your real Users screen. The other accounts are checked against the list WordPress gives that screen, because opening every page would take too long.
 
 = Can it remove an account for me? =
 
@@ -79,7 +92,7 @@ The account has a login session that hasn't run out yet. It doesn't mean somebod
 
 1. An administrator account that's in the database but hidden from the Users screen.
 2. The list of must-use plugins, where code that hides accounts often lives.
-3. The result when both lists match.
+3. The result when no hidden accounts are found.
 
 == Changelog ==
 

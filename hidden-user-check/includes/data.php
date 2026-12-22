@@ -4,7 +4,7 @@
  *
  * Everything in this file only reads. Nothing is written, saved or sent.
  *
- * @package User_Check
+ * @package Hidden_User_Check
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -73,46 +73,85 @@ function pxuc_stored_array( $value ) {
 }
 
 /**
- * Lists every account ID in the database, administrators first, then newest first.
+ * Names, as stored on an account, that give it administrator powers.
  *
- * @return array{ids:int[],admins:int[]}|null Null if the tables couldn't be read.
+ * That's the permissions themselves, which can be given to one account directly,
+ * and any role other than Administrator that includes one of them.
+ *
+ * @return string[]
+ */
+function pxuc_powerful_keys() {
+	$permissions = array( 'manage_options', 'create_users', 'promote_users', 'install_plugins', 'activate_plugins', 'edit_plugins', 'edit_themes', 'edit_files' );
+	$keys        = $permissions;
+
+	foreach ( wp_roles()->roles as $role => $details ) {
+		$allowed = array_keys( array_filter( (array) ( $details['capabilities'] ?? array() ) ) );
+		if ( 'administrator' !== $role && array_intersect( $permissions, $allowed ) ) {
+			$keys[] = (string) $role;
+		}
+	}
+	return $keys;
+}
+
+/**
+ * Lists every account ID in the database: administrators first, then accounts
+ * with administrator powers, then the rest. Newest first within each group.
+ *
+ * @return array{ids:int[],admins:int[],powerful:int[]}|null Null if the tables couldn't be read.
  */
 function pxuc_database_accounts() {
-	$tables = pxuc_tables();
+	global $wpdb;
+
+	$tables   = pxuc_tables();
+	$powerful = pxuc_powerful_keys();
+	$likes    = array();
+	foreach ( array_merge( array( 'administrator' ), $powerful ) as $key ) {
+		$likes[] = '%"' . $wpdb->esc_like( $key ) . '"%';
+	}
 
 	$users = pxuc_select(
 		'SELECT ID FROM %i ORDER BY user_registered DESC, ID DESC',
 		array( $tables['users'] )
 	);
 	$roles = pxuc_select(
-		'SELECT user_id, meta_value FROM %i WHERE meta_key = %s AND meta_value LIKE %s',
-		array( $tables['usermeta'], $tables['capabilities'], '%"administrator"%' )
+		'SELECT user_id, meta_value FROM %i WHERE meta_key = %s AND ( ' . implode( ' OR ', array_fill( 0, count( $likes ), 'meta_value LIKE %s' ) ) . ' )',
+		array_merge( array( $tables['usermeta'], $tables['capabilities'] ), $likes )
 	);
 	if ( ! $users || null === $roles ) {
 		return null;
 	}
 
-	$is_admin = array();
+	$is_admin    = array();
+	$is_powerful = array();
 	foreach ( $roles as $row ) {
-		if ( ! empty( pxuc_stored_array( $row['meta_value'] )['administrator'] ) ) {
+		$held = array_filter( pxuc_stored_array( $row['meta_value'] ) );
+		if ( isset( $held['administrator'] ) ) {
 			$is_admin[ (int) $row['user_id'] ] = true;
+		} elseif ( array_intersect_key( $held, array_flip( $powerful ) ) ) {
+			$is_powerful[ (int) $row['user_id'] ] = true;
 		}
 	}
 
-	$admins = array();
-	$others = array();
+	$groups = array(
+		'admins'   => array(),
+		'powerful' => array(),
+		'others'   => array(),
+	);
 	foreach ( $users as $row ) {
 		$id = (int) $row['ID'];
 		if ( isset( $is_admin[ $id ] ) ) {
-			$admins[] = $id;
+			$groups['admins'][] = $id;
+		} elseif ( isset( $is_powerful[ $id ] ) ) {
+			$groups['powerful'][] = $id;
 		} else {
-			$others[] = $id;
+			$groups['others'][] = $id;
 		}
 	}
 
 	return array(
-		'ids'    => array_merge( $admins, $others ),
-		'admins' => $admins,
+		'ids'      => array_merge( $groups['admins'], $groups['powerful'], $groups['others'] ),
+		'admins'   => $groups['admins'],
+		'powerful' => $groups['powerful'],
 	);
 }
 
@@ -204,7 +243,10 @@ function pxuc_has_live_session( array $sessions ) {
 }
 
 /**
- * Lists the accounts the Users screen would show, with every filter active.
+ * Lists the accounts WordPress gives the Users screen, with every filter active.
+ *
+ * This is the first half of the check. The second half, in assets/admin.js, opens
+ * the real screen, because code can also hide an account only there.
  *
  * Hiding code often only runs on the Users screen itself. This page shares its
  * address (users.php), and while the list is being read WordPress is told the

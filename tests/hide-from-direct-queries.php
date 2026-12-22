@@ -4,7 +4,7 @@
  *
  * Copy into wp-content/mu-plugins/ alongside hide-test-admin.php. It rewrites
  * the SQL WordPress runs, so "hidden_admin" is left out of direct reads of the
- * users table too. User Check should still find the account.
+ * users table too. Hidden User Check should still find the account.
  */
 
 add_filter(
