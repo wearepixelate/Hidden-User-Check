@@ -63,7 +63,7 @@ Use a local or throwaway WordPress, never a live website.
 wp eval-file tests/regression.php
 ```
 
-This covers the server side: 64 checks, from hidden accounts and damaged data to who can open the page. GitHub runs it after every push, on WordPress 6.2 and the latest version.
+This covers the server side: 65 checks, from hidden accounts and damaged data to who can open the page. GitHub runs it after every push, on WordPress 6.2 and the latest version.
 
 ### By hand
 

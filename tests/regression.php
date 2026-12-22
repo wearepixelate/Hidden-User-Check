@@ -67,6 +67,7 @@ wp_set_current_user( $boss );
 // Clean site.
 list( $db, $screen, $result ) = run();
 check( 'clean site: nothing missing, counts match, no problems', array() === $result['missing'] && ! $result['differs'] && ! $result['problems'] );
+check( 'clean site: only the advice for a clean result shows', str_contains( $h = page_html(), 'pxuc-if-hidden" hidden' ) && ! str_contains( $h, 'pxuc-if-clear" hidden' ) );
 check( 'clean site: page never claims to be complete without the browser check', str_contains( page_html(), 'isn’t complete' ) );
 
 // Hidden accounts.
@@ -131,7 +132,7 @@ check( 'current screen stays unset if it was unset', ! array_key_exists( 'curren
 add_filter( 'pre_count_users', $f = fn() => array( 'total_users' => 9, 'avail_roles' => array( 'administrator' => 77 ) ) );
 check( 'changed count is reported on its own', run()[2]['differs'] && ! run()[2]['missing'] );
 $h = page_html();
-check( 'changed count: own state, and the advice shows', str_contains( $h, 'pxuc-summary-differs' ) && ! str_contains( $h, 'pxuc-if-hidden" hidden' ) );
+check( 'changed count: own state, and the advice shows', str_contains( $h, 'pxuc-summary-differs' ) && ! str_contains( $h, 'pxuc-if-hidden" hidden' ) && str_contains( $h, 'pxuc-if-clear" hidden' ) );
 remove_filter( 'pre_count_users', $f );
 add_filter( 'pre_count_users', $f = fn() => array( 'total_users' => 9 ) );
 check( 'missing count is unknown, not zero', null === run()[1]['admin_count'] && in_array( 'no_count', run()[2]['problems'], true ) && ! run()[2]['differs'] );

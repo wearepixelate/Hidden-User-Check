@@ -272,12 +272,21 @@ function pxuc_render_summary( array $database, array $screen, array $result, arr
 function pxuc_render_advice( $found ) {
 	echo '<div class="pxuc-advice">';
 	echo '<div>';
-	echo '<h2>' . esc_html__( 'If something looks wrong', 'hidden-user-check' ) . '</h2>';
 
-	echo '<p class="pxuc-if-hidden"' . ( $found ? '' : ' hidden' ) . '>' . esc_html__( 'Treat this as a possible break-in until someone has looked into it. A few genuine plugins hide accounts on purpose, such as a support login, so ask before assuming the worst.', 'hidden-user-check' ) . '</p>';
-	echo '<p>' . esc_html__( 'Show this page to your web developer or host. Don’t just delete the account: note its details first, and find the code that hid it, or it may come back.', 'hidden-user-check' ) . ' ';
+	// The script swaps these two if the real Users screen changes the result.
+	echo '<div class="pxuc-if-hidden"' . ( $found ? '' : ' hidden' ) . '>';
+	echo '<h2>' . esc_html__( 'If something looks wrong', 'hidden-user-check' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Treat this as a possible break-in until someone has looked into it. A few genuine plugins hide accounts on purpose, such as a support login, so ask before assuming the worst.', 'hidden-user-check' ) . '</p>';
+	echo '<p>' . esc_html__( 'Show this page to your web developer or host. Don’t just delete the account: note its details first, and find the code that hid it, or it may come back.', 'hidden-user-check' ) . '</p>';
+	echo '</div>';
+
+	echo '<div class="pxuc-if-clear"' . ( $found ? ' hidden' : '' ) . '>';
+	echo '<h2>' . esc_html__( 'If you don’t recognise someone', 'hidden-user-check' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Ask your web developer or host who the account belongs to before you delete it. Note its details first, in case it turns out to be a break-in.', 'hidden-user-check' ) . '</p>';
+	echo '</div>';
+
 	printf(
-		'<a href="%s" target="_blank" rel="noopener noreferrer">%s</a></p>',
+		'<p><a href="%s" target="_blank" rel="noopener noreferrer">%s</a></p>',
 		esc_url( 'https://blog.sucuri.net/2026/12/rogue-admin-users-in-wordpress-how-to-find-remove-prevent-malicious-accounts.html' ),
 		esc_html__( 'Sucuri’s guide to rogue administrators (opens in a new tab)', 'hidden-user-check' )
 	);

@@ -210,7 +210,9 @@
 			box.className = 'pxuc-summary pxuc-summary-' + ( data.powerful ? 'warn' : 'clear' );
 			headline.textContent = __( 'No hidden accounts found. Do you recognise all of these administrators?', 'hidden-user-check' );
 		}
-		document.querySelector( '.pxuc-if-hidden' ).hidden = ! hidden.size && ! differs;
+		const found = hidden.size > 0 || differs;
+		document.querySelector( '.pxuc-if-hidden' ).hidden = ! found;
+		document.querySelector( '.pxuc-if-clear' ).hidden = found;
 
 		if ( ! finished ) {
 			status.textContent = __( 'Your Users screen couldn’t be fully checked in the background, so this result is less certain. Open the Users screen yourself and make sure every administrator listed here is on it.', 'hidden-user-check' );
