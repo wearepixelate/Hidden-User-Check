@@ -37,7 +37,7 @@ jobs:
           extensions: mysqli
           tools: wp-cli
       - name: Check PHP syntax
-        run: find hidden-user-check tests -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find we-are-pixelate-hidden-user-check tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Install WordPress
         run: |
           wp core download --path=/tmp/wp --version=${{ matrix.wordpress }}
@@ -45,7 +45,7 @@ jobs:
           wp config create --dbname=wordpress --dbuser=root --dbpass=root --dbhost=127.0.0.1 --dbprefix=test_
           wp config set WP_DEBUG true --raw
           wp core install --url=http://localhost --title=Test --admin_user=admin --admin_password=throwaway --admin_email=admin@example.com --skip-email
-          cp -r "$GITHUB_WORKSPACE/hidden-user-check" wp-content/plugins/
-          wp plugin activate hidden-user-check
+          cp -r "$GITHUB_WORKSPACE/we-are-pixelate-hidden-user-check" wp-content/plugins/
+          wp plugin activate we-are-pixelate-hidden-user-check
       - name: Run the tests
         run: cd /tmp/wp && wp eval-file "$GITHUB_WORKSPACE/tests/regression.php"

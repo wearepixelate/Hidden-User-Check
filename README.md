@@ -1,4 +1,4 @@
-# Hidden User Check
+# We are Pixelate Hidden User Check
 
 A free, read-only WordPress plugin by We are Pixelate. It compares the accounts in a website's database with the ones the Users screen shows, so a hidden administrator stands out. In WordPress, go to **Users → Hidden User Check**.
 
@@ -8,7 +8,7 @@ It has no settings, changes nothing, and sends nothing anywhere. It needs WordPr
 
 ## Install it
 
-1. Download this repository and zip the `hidden-user-check` folder (see [Making the zip](#making-the-zip)).
+1. Download this repository and zip the `we-are-pixelate-hidden-user-check` folder (see [Making the zip](#making-the-zip)).
 2. In WordPress, go to **Plugins → Add New Plugin → Upload Plugin** and choose the zip.
 3. Activate it, then go to **Users → Hidden User Check**.
 
@@ -18,7 +18,7 @@ You can delete it once you've finished. It leaves nothing behind.
 
 | Path | What it is |
 | --- | --- |
-| `hidden-user-check/` | The plugin. This folder is what goes on wordpress.org. |
+| `we-are-pixelate-hidden-user-check/` | The plugin. This folder is what goes on wordpress.org. |
 | `.github/` | Runs the automated tests on GitHub after every push. |
 | `.wordpress-org/` | Screenshots for the listing. They go in the SVN `assets` folder, not in the zip. |
 | `tests/` | Must-use plugins that hide a test account. **Throwaway websites only.** |
@@ -93,7 +93,7 @@ On a test machine, the server side of the page took 0.3 seconds with 10,000 acco
 ## Making the zip
 
 ```
-zip -r hidden-user-check.zip hidden-user-check -x "*.DS_Store"
+zip -r we-are-pixelate-hidden-user-check.zip we-are-pixelate-hidden-user-check -x "*.DS_Store"
 ```
 
 Only that folder goes in. The tests and screenshots stay out.

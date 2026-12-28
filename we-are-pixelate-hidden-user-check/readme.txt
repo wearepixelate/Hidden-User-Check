@@ -1,4 +1,4 @@
-=== Hidden User Check ===
+=== We are Pixelate Hidden User Check ===
 Contributors: wearepixelate
 Tags: security, users, administrators, hacked, malware
 Requires at least: 6.2
@@ -37,7 +37,7 @@ Made by the small team at We are Pixelate, a web design and development agency i
 
 == Installation ==
 
-1. In WordPress, go to **Plugins > Add New Plugin** and search for "Hidden User Check".
+1. In WordPress, go to **Plugins > Add New Plugin** and search for "We are Pixelate Hidden User Check".
 2. Choose **Install Now**, then **Activate**.
 3. Go to **Users > Hidden User Check**.
 

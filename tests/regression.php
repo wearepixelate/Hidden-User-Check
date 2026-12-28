@@ -17,9 +17,9 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
 }
 
 require_once ABSPATH . 'wp-admin/includes/admin.php';
-require_once WP_PLUGIN_DIR . '/hidden-user-check/hidden-user-check.php';
-require_once WP_PLUGIN_DIR . '/hidden-user-check/includes/data.php';
-require_once WP_PLUGIN_DIR . '/hidden-user-check/includes/page.php';
+require_once WP_PLUGIN_DIR . '/we-are-pixelate-hidden-user-check/we-are-pixelate-hidden-user-check.php';
+require_once WP_PLUGIN_DIR . '/we-are-pixelate-hidden-user-check/includes/data.php';
+require_once WP_PLUGIN_DIR . '/we-are-pixelate-hidden-user-check/includes/page.php';
 
 global $wpdb, $wp_filter, $table_prefix;
 

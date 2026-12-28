@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name:       Hidden User Check
+ * Plugin Name:       We are Pixelate Hidden User Check
  * Description:       Compares the accounts in your database with the ones your Users screen shows, so you can spot a hidden administrator. Read-only.
  * Version:           1.0.0
  * Requires at least: 6.2
@@ -9,7 +9,7 @@
  * Author URI:        https://wearepixelate.com
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       hidden-user-check
+ * Text Domain:       we-are-pixelate-hidden-user-check
  *
  * @package Hidden_User_Check
  */
