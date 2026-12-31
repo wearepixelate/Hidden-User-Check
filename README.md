@@ -20,7 +20,7 @@ You can delete it once you've finished. It leaves nothing behind.
 | --- | --- |
 | `we-are-pixelate-hidden-user-check/` | The plugin. This folder is what goes on wordpress.org. |
 | `.github/` | Runs the automated tests after every push, and publishes to wordpress.org when asked. |
-| `.wordpress-org/` | Screenshots for the listing. They go in the SVN `assets` folder, not in the zip. |
+| `.wordpress-org/` | The icon, banner and screenshots for the listing. They go in the SVN `assets` folder, not in the zip. |
 | `tests/` | Must-use plugins that hide a test account. **Throwaway websites only.** |
 
 ## How it works
@@ -102,7 +102,7 @@ Only that folder goes in. The tests and screenshots stay out.
 
 On GitHub, go to **Actions → Publish to wordpress.org → Run workflow**. "Preview" shows what would change and sends nothing. "Publish" makes it public. It needs the wordpress.org SVN password saved as a repository secret called `SVN_PASSWORD`.
 
-For a new version, change the number in three places first: `Version` and `PXUC_VERSION` in the main plugin file, and `Stable tag` in `readme.txt`. Add a changelog entry too. Publishing stops if they don't match. If the version is already on wordpress.org, only the screenshots are sent.
+For a new version, change the number in three places first: `Version` and `PXUC_VERSION` in the main plugin file, and `Stable tag` in `readme.txt`. Add a changelog entry too. Publishing stops if they don't match. If the version is already on wordpress.org, only the listing images (icon, banner and screenshots) are sent.
 
 ## Licence
 
