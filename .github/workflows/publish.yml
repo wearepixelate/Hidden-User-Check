@@ -1,0 +1,34 @@
+name: Publish to wordpress.org
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview shows what would change. Publish makes it public.
+        type: choice
+        options:
+          - preview
+          - publish
+        default: preview
+
+permissions:
+  contents: read
+
+concurrency: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Subversion
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq subversion
+      - name: Preview
+        if: inputs.mode == 'preview'
+        run: .github/publish.sh preview
+      - name: Publish
+        if: inputs.mode == 'publish'
+        env:
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        run: .github/publish.sh publish
